@@ -137,7 +137,7 @@ jobs:
           cd src/graphql && yarn codegen
 
       - name: Typecheck
-        run: yarn lint:ts
+        run: yarn lint:ts 2>&1 | tee ../typecheck.log
 
       - name: Vitest — E Network tests
         run: yarn test src/features/e-network/eNetwork.test.ts
@@ -168,15 +168,15 @@ jobs:
             --dev true \
             --entry-file index.js \
             --bundle-output android/app/src/main/assets/index.android.bundle \
-            --assets-dest android/app/src/main/res
+            --assets-dest android/app/src/main/res 2>&1 | tee ../bundle.log
           test -s android/app/src/main/assets/index.android.bundle
 
       - name: Gradle assembleDebug (stub config, debug keystore)
         working-directory: rainbow/android
         run: |
           ./gradlew :app:assembleDebug \
-            --no-daemon \
-            -PreactNativeArchitectures="${ARCHITECTURES}"
+            --no-daemon --stacktrace \
+            -PreactNativeArchitectures="${ARCHITECTURES}" 2>&1 | tee ../../gradle.log
 
       - name: Rename APK, compute SHA-256, summarize
         id: apk
@@ -225,3 +225,15 @@ jobs:
               --title "E Rainbow debug build ${GITHUB_SHA::7} (burner-only)" \
               --notes "E Rainbow Android debug APK built in public from the E Network overlay on rainbow-me/rainbow (GPL-3.0, pinned 312b3d2). Stub configuration, package me.rainbow, debug-signed. BURNER-ONLY: never import a real seed, never put real funds in this build; empty throwaway wallet, testnets only. Verify the SHA-256 file before installing."
           fi
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e-rainbow-debug-failure-logs-${{ github.sha }}
+          path: |
+            typecheck.log
+            bundle.log
+            gradle.log
+          retention-days: 14
+          if-no-files-found: ignore
