@@ -40,6 +40,8 @@ jobs:
       run:
         working-directory: rainbow
     env:
+      # workflow_dispatch inputs are empty on push events; default to arm64.
+      ARCHITECTURES: ${{ inputs.architectures || 'arm64-v8a' }}
       NODE_OPTIONS: '--max-old-space-size=6144'
       # Sentry Gradle plugin must never try to upload from a stub build.
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
@@ -104,7 +106,7 @@ jobs:
           test "$(yarn --version)" = '4.13.0'
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -174,7 +176,7 @@ jobs:
         run: |
           ./gradlew :app:assembleDebug \
             --no-daemon \
-            -PreactNativeArchitectures='${{ inputs.architectures }}'
+            -PreactNativeArchitectures="${ARCHITECTURES}"
 
       - name: Rename APK, compute SHA-256, summarize
         id: apk
@@ -192,7 +194,7 @@ jobs:
             echo "- File: \`${NAME}\`"
             echo "- Size: $(stat -c%s "$NAME") bytes"
             echo "- SHA-256: \`$(cut -d' ' -f1 "${NAME}.sha256")\`"
-            echo "- Architectures: \`${{ inputs.architectures }}\`"
+            echo "- Architectures: \`${ARCHITECTURES}\`"
             echo '- Signed with the committed stock debug keystore; Firebase/Branch/analytics inert.'
             echo '- Install: `adb install -r <apk>` (package me.rainbow; uninstall stock Rainbow first if signature conflicts).'
           } >> "$GITHUB_STEP_SUMMARY"
