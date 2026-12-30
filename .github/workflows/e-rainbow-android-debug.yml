@@ -1,0 +1,170 @@
+name: E Rainbow Android Debug
+
+'on':
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: e-rainbow-android-debug-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RAINBOW_PIN: 312b3d2c22af5cf5ff28a94a03fc6bc9acc8b6ec
+  CI: 'true'
+  IS_TESTING: 'true'
+  ENABLE_DEV_MODE: '1'
+
+jobs:
+  android-debug:
+    name: Android debug APK (arm64-v8a, burner only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout overlay
+        uses: actions/checkout@v4
+        with:
+          path: overlay-repo
+      - name: Clone rainbow-me/rainbow at pinned commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/rainbow-me/rainbow.git rainbow
+          git -C rainbow fetch --depth 1 origin "$RAINBOW_PIN"
+          git -C rainbow checkout --detach "$RAINBOW_PIN"
+          test "$(git -C rainbow rev-parse HEAD)" = "$RAINBOW_PIN"
+          echo "SHA7=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Apply overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d overlay-repo/overlay
+          cp -a overlay-repo/overlay/. rainbow/
+          git -C rainbow status --short || true
+      - name: Install debug stub config with guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s overlay-repo/overlay/.env.debug.example
+          cp overlay-repo/overlay/.env.debug.example rainbow/.env
+          if [ -s overlay-repo/overlay/android/app/google-services.debug-stub.json ]; then
+            mkdir -p rainbow/android/app
+            cp overlay-repo/overlay/android/app/google-services.debug-stub.json rainbow/android/app/google-services.json
+          fi
+          grep -qx 'IS_TESTING=true' rainbow/.env
+          grep -qx 'ENABLE_DEV_MODE=1' rainbow/.env
+          if grep -Eiq '(sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|BEGIN [A-Z ]*PRIVATE KEY)' rainbow/.env rainbow/android/app/google-services.json 2>/dev/null; then
+            echo '::error::Refusing to build: stub config appears to contain a real secret.'
+            exit 1
+          fi
+          echo 'Debug stub config installed; burner/test use only.'
+      - name: Set up Node from .node-version
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: rainbow/.node-version
+          cache: yarn
+          cache-dependency-path: rainbow/yarn.lock
+      - name: Enable Yarn 4.13
+        shell: bash
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack prepare yarn@4.13.0 --activate
+          yarn --version
+          case "$(yarn --version)" in 4.13*) ;; *) echo '::error::Expected Yarn 4.13.x'; exit 1;; esac
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: rainbow/android/**/*.gradle*
+      - name: Install dependencies (immutable)
+        working-directory: rainbow
+        shell: bash
+        run: yarn install --immutable
+      - name: Codegen (best effort)
+        working-directory: rainbow
+        continue-on-error: true
+        shell: bash
+        run: yarn codegen || echo '::warning::yarn codegen failed or is unavailable; continuing best effort.'
+      - name: TypeScript lint
+        working-directory: rainbow
+        shell: bash
+        run: yarn lint:ts
+      - name: Vitest eNetwork tests
+        working-directory: rainbow
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t TESTS < <(grep -rl 'eNetwork' src --include='*.test.ts' --include='*.test.tsx' --include='*.spec.ts' --include='*.spec.tsx' 2>/dev/null | sort -u)
+          if [ "${#TESTS[@]}" -gt 0 ]; then
+            printf 'Running eNetwork tests: %s\n' "${TESTS[@]}"
+            yarn vitest run "${TESTS[@]}"
+          else
+            yarn vitest run -t eNetwork
+          fi
+      - name: Provision Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          COMPILE_SDK="$(grep -RhoE 'compileSdk(Version)?[ =]+[0-9]+' rainbow/android --include='*.gradle' --include='*.gradle.kts' | grep -oE '[0-9]+' | sort -n | tail -1 || true)"
+          COMPILE_SDK="${COMPILE_SDK:-35}"
+          BUILD_TOOLS="$(grep -RhoE 'buildToolsVersion[ =]+"[0-9.]+"' rainbow/android --include='*.gradle' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1 || true)"
+          BUILD_TOOLS="${BUILD_TOOLS:-35.0.0}"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-${COMPILE_SDK}" "build-tools;${BUILD_TOOLS}" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Embed JS bundle
+        working-directory: rainbow
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets
+          ENTRY="index.js"
+          [ -f "$ENTRY" ] || ENTRY="index.tsx"
+          yarn react-native bundle --platform android --dev true --entry-file "$ENTRY" --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res
+          test -s android/app/src/main/assets/index.android.bundle
+      - name: Assemble debug APK (arm64-v8a)
+        working-directory: rainbow/android
+        shell: bash
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --no-daemon --stacktrace
+      - name: Rename APK and write SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find rainbow/android/app/build/outputs/apk -name '*.apk' -type f | sort | head -1)"
+          test -n "$APK" && test -s "$APK"
+          mkdir -p dist
+          OUT="dist/e-rainbow-debug-${SHA7}-arm64-v8a.apk"
+          cp "$APK" "$OUT"
+          (cd dist && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+          cat "${OUT}.sha256"
+          echo "APK_PATH=${OUT}" >> "$GITHUB_ENV"
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: e-rainbow-debug-${{ env.SHA7 }}-arm64-v8a
+          path: |
+            dist/*.apk
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish debug Release (burner only)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-${{ env.SHA7 }}
+          name: E Rainbow debug ${{ env.SHA7 }} (burner only)
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.apk
+            dist/*.sha256
+          body: |
+            E Rainbow Android debug build from ${{ github.sha }}.
+            Upstream rainbow-me/rainbow pinned at 312b3d2c22af5cf5ff28a94a03fc6bc9acc8b6ec with the e-rainbow overlay and debug stub config applied.
+            WARNING: Burner/test use only. Debug-signed, stub-config build. Do not import a real seed phrase or use with real funds.
