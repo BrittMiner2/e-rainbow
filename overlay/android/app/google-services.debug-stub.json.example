@@ -1,0 +1,30 @@
+{
+  "_comment": "E RAINBOW DEBUG-ONLY STUB - NOT A REAL FIREBASE CONFIG - NEVER SHIP IN RELEASE. Copy to android/app/google-services.json (gitignored) only so the com.google.gms.google-services and Firebase Crashlytics Gradle plugins can run for assembleDebug. Package name matches applicationId me.rainbow in android/app/build.gradle. Firebase/Crashlytics/Analytics will not reach any real project with these values. For a real build, register your own Firebase Android app for your own package id and use its google-services.json via CI secrets, never committed.",
+  "project_info": {
+    "project_number": "000000000000",
+    "project_id": "e-rainbow-debug-stub-do-not-ship",
+    "storage_bucket": "e-rainbow-debug-stub-do-not-ship.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:0000000000000000000000",
+        "android_client_info": {
+          "package_name": "me.rainbow"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaDEBUG_STUB_NOT_A_REAL_FIREBASE_KEY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
