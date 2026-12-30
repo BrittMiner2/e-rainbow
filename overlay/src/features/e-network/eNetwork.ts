@@ -137,3 +137,18 @@ export const BURNER_RULES = [
 export function presetByChainId(chainId: number): ENetworkPreset | undefined {
   return E_NETWORK_PRESETS.find(p => p.chainId === chainId);
 }
+
+// Hub integration (Dec 30 2026): the E Network hub deep-links here.
+// Scheme erainbow:// routes: home, burner-setup, growth-vault, airdrops,
+// enet, swap. Hub is non-custodial: it sends only a public read-only
+// address param; every signature happens in this app.
+export const HUB_DEEP_LINK_SCHEME = 'erainbow://';
+export const HUB_ROUTES = ['home', 'burner-setup', 'growth-vault', 'airdrops', 'enet', 'swap'] as const;
+export type HubRoute = (typeof HUB_ROUTES)[number];
+export function parseHubDeepLink(url: string): { route: HubRoute; address?: string } | null {
+  const m = /^erainbow:\/\/([a-z-]+)(?:\?([^#]*))?$/.exec(url.trim());
+  if (!m || !(HUB_ROUTES as readonly string[]).includes(m[1])) return null;
+  const params = new URLSearchParams(m[2] ?? '');
+  const address = params.get('address') ?? undefined;
+  return { route: m[1] as HubRoute, address: address && /^0x[0-9a-fA-F]{40}$/.test(address) ? address : undefined };
+}

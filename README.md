@@ -51,6 +51,16 @@ debug APK, and publishes it with its SHA-256 as a GitHub Release. Local build no
    Release with install guide.
 4. ENET wiring only after Amoy deployment is verified on-chain.
 5. E School / hub deep links, community quests, public issue board.
+6. **Growth Fee protocol** (opt-in): a small fee (default 0.15%, capped
+   0.25%) only on unstable-asset swaps/buys — never stable transfers,
+   receives, or holds — split 40% operations / 60% into the user's own
+   locked, auto-staked growth position, claimable after 30–365 days grown
+   or not. Treasury-funded discount tiers (up to 50% off, pool-capped,
+   publicly accounted) and vested speculation-token rewards for in-app
+   buys (capped, anti-wash, no promised value). Contracts and tests in
+   [`contracts/`](contracts/docs/growth-fee-protocol.md); non-custodial
+   DeFi, testnet-first, audit + multisig + timelock + counsel gates
+   before mainnet.
 
 ## License and credit
 
@@ -62,3 +72,6 @@ live in the [rainbow-me/rainbow](https://github.com/rainbow-me/rainbow)
 repository.
 
 Built by The E Network — Aerick, founder. Early means witness and builder.
+
+## Hub integration
+The E Network hub recommends E Rainbow in-app (E School, ENET, checkout badge) and deep-links via the `erainbow://` scheme (home, burner-setup, growth-vault, airdrops, enet, swap; parser in `overlay/src/features/e-network/eNetwork.ts`). Hub is non-custodial: public read-only address only, speculation credits and E Points fee-discount tiers earned in the hub, quests reward installing and using E Rainbow, airdrop board synced both ways.

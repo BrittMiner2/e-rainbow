@@ -1,0 +1,1 @@
+{"name":"e-rainbow-contracts","private":true,"version":"0.1.0","description":"E Rainbow opt-in fee router + growth vault (testnet-ready, unaudited)","scripts":{"test":"node test/run-tests.js"},"devDependencies":{"solc":"0.8.26","ganache":"7.9.2","ethers":"6.13.4"}}
