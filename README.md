@@ -6,6 +6,8 @@ Forked in public, built in public: come onboard, read the code, open issues,
 and help shape a wallet for the E Network community — E School, ENET, and
 the builders gathering around them.
 
+**Live now vs roadmap only:** Live now: a debug, stub-labelled, testnet-only build for an empty burner wallet, with ENET labelled not deployed and a 0% wallet fee policy, network fee only. Roadmap only, not live: the opt-in Growth Fee and everything tied to it, gated behind audit, multisig, timelock, and counsel before any mainnet step. Never import a real seed, never put real funds in a debug build.
+
 ## What E Rainbow adds
 
 - **E Network screen** in Settings ("E Rainbow · E Network"): vibrant
